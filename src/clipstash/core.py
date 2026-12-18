@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""clipstash - a tiny clipboard history daemon + CLI.
+"""clipstash core: clipboard access, storage, the daemon and the CLI.
 
 Watches the clipboard via X11 (works on GNOME Wayland through Xwayland's
 clipboard bridge), stores text and images in SQLite, and lets you list,
@@ -27,6 +26,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+from . import __version__
 
 POLL_INTERVAL = 0.5          # seconds between checks when XFixes is unavailable
 MAX_ENTRIES = 1000           # oldest entries beyond this are pruned
@@ -189,7 +190,10 @@ def make_watcher():
 # Storage
 # --------------------------------------------------------------------------- #
 
-def connect(path=DB_PATH):
+def connect(path=None):
+    # Look DB_PATH up at call time (not as a default argument) so tests can
+    # point it somewhere temporary.
+    path = path or DB_PATH
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path)
     db.execute("PRAGMA journal_mode=WAL")  # daemon writes while CLI reads
@@ -341,8 +345,7 @@ def run_daemon(reader=read_clipboard, watcher=None):
         nonlocal running
         running = False
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT)}
 
     mode = "events" if watcher.event_driven else "polling"
     print(f"clipstash: watching clipboard ({mode}) -> {DB_PATH}", flush=True)
@@ -359,6 +362,8 @@ def run_daemon(reader=read_clipboard, watcher=None):
         changed = watcher.wait(1.0)  # short timeout so SIGTERM is noticed
     watcher.close()
     db.close()
+    for sig, handler in previous.items():
+        signal.signal(sig, handler)  # put back whatever was there before
     print("clipstash: stopped", flush=True)
 
 
@@ -388,6 +393,7 @@ def print_rows(rows):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="clipstash", description="Clipboard history.")
+    p.add_argument("--version", action="version", version=f"clipstash {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("daemon", help="run the clipboard watcher")
     lp = sub.add_parser("list", help="show recent entries")
@@ -405,7 +411,7 @@ def main(argv=None):
     if args.cmd == "daemon":
         return run_daemon()
     if args.cmd == "pick":
-        import picker  # imported here so the CLI works without GTK installed
+        from . import picker  # imported here so the CLI works without GTK installed
         return picker.run(sys.modules[__name__])
 
     db = connect()
@@ -422,7 +428,3 @@ def main(argv=None):
     elif args.cmd == "clear":
         remove(db, [r[0] for r in db.execute("SELECT id FROM entries")])
         print("history cleared")
-
-
-if __name__ == "__main__":
-    main()

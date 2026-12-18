@@ -6,3 +6,7 @@ __pycache__/
 .venv/
 .vscode/
 whatever.txt
+build/
+dist/
+*.egg-info/
+.pytest_cache/

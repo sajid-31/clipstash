@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clipstash"
+dynamic = ["version"]
+description = "Clipboard history daemon with a GTK popup picker, for GNOME on Wayland"
+readme = "README.md"
+requires-python = ">=3.9"
+keywords = ["clipboard", "clipboard-manager", "gnome", "wayland", "gtk4"]
+classifiers = [
+    "Environment :: X11 Applications :: GTK",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Desktop Environment :: Gnome",
+]
+# No Python dependencies: the daemon and CLI use only the standard library.
+# The picker needs PyGObject with GTK 4 and libadwaita, which come from the
+# system package manager, so install with `pipx install --system-site-packages`.
+
+[project.scripts]
+clipstash = "clipstash.core:main"
+
+[project.urls]
+Repository = "https://github.com/sajid-31/clipstash"
+
+[tool.setuptools.dynamic]
+version = { attr = "clipstash.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+filterwarnings = ["ignore::DeprecationWarning:gi.*"]
+markers = ["x11: writes to the clipboard of a throwaway X display (CLIPSTASH_TEST_DISPLAY)"]

@@ -1,10 +1,9 @@
-#!/usr/bin/env python3
 """GTK4 popup picker for clipstash.
 
 Type to filter, Up/Down to move, Enter to copy, Alt+1..9 to copy one of the
 first nine rows, Shift+Delete to remove, Esc to close.
 
-Run through `clipstash pick` (or `python3 picker.py`). The picker only
+Run through `clipstash pick`. The picker only
 copies the entry: Wayland doesn't let apps send keystrokes to other
 windows, so you paste with Ctrl+V yourself.
 """
@@ -328,6 +327,6 @@ def run(store):
 
 
 if __name__ == "__main__":
-    import clipstash
+    from clipstash import core
 
-    sys.exit(run(clipstash))
+    sys.exit(run(core))

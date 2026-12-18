@@ -1,5 +1,7 @@
 # clipstash
 
+[![tests](https://github.com/sajid-31/clipstash/actions/workflows/tests.yml/badge.svg)](https://github.com/sajid-31/clipstash/actions/workflows/tests.yml)
+
 A small clipboard history daemon for Linux. It runs in the background, saves everything you copy to a local SQLite database, and lets you search and re-copy past entries from a popup window or the terminal.
 
 Built for GNOME on Wayland, where normal programs can't watch the clipboard directly. clipstash goes through Xwayland instead: the XFixes extension tells it when something is copied, and `xclip` reads the content.
@@ -17,38 +19,36 @@ Built for GNOME on Wayland, where normal programs can't watch the clipboard dire
 
 ## Requirements
 
-- Linux with X11, or Wayland with Xwayland (tested on GNOME)
-- Python 3.8+
-- `xclip`
+- Linux with X11, or Wayland with Xwayland (tested on GNOME 50, Ubuntu)
+- Python 3.9+
+- `xclip` and `pipx`
 - For the picker: GTK 4 and libadwaita with Python bindings (preinstalled on Ubuntu GNOME; otherwise `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1`)
 
 ## Install
 
 ```bash
-sudo apt install xclip
-git clone https://github.com/<you>/clipstash.git
+sudo apt install xclip pipx
+git clone https://github.com/sajid-31/clipstash.git
 cd clipstash
-chmod +x clipstash.py
-mkdir -p ~/.local/bin
-ln -s "$PWD/clipstash.py" ~/.local/bin/clipstash
+./install.sh
 ```
 
-### Start at login (systemd)
+The script:
+- installs the `clipstash` command with pipx
+- sets up a systemd user service so the daemon starts at login
+- binds **Super+V** to the picker on GNOME, moving GNOME's notification list to Super+M only
+
+Options:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cp clipstash.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now clipstash
+./install.sh --shortcut '<Control><Alt>v'   # a different shortcut
+./install.sh --no-shortcut                  # leave shortcuts alone
+./install.sh --editable                     # for development: code changes apply immediately
+./install.sh --uninstall                    # remove everything except your history
+./install.sh --uninstall --purge            # ...and delete your history too
 ```
 
-### Keyboard shortcut for the picker
-
-Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → add one with the command `/home/<you>/.local/bin/clipstash pick` (use the full path). On GNOME, Super+V opens the notification list by default, so either pick another key or remove it from that first:
-
-```bash
-gsettings set org.gnome.shell.keybindings toggle-message-tray "['<Super>m']"
-```
+After pulling new code (without `--editable`), run `./install.sh` again.
 
 ## Picker
 
@@ -83,7 +83,29 @@ Image entries show up in `list` and `search` as `[image] 1920×1080 · 245.0 KB`
 
 History is stored **unencrypted**. Apart from entries flagged by password managers, anything you copy ends up on disk: text in the database, images as PNG files. Use `clipstash delete ID` or `clipstash clear` to remove things.
 
+## Development
+
+```bash
+./install.sh --editable           # run your working copy
+sudo apt install python3-pytest
+python3 -m pytest                 # run the tests
+```
+
+The code lives in `src/clipstash/`: `core.py` has clipboard access, storage, the daemon and the CLI, and `picker.py` has the GTK window.
+
+Tests never touch your real clipboard: a fixture makes any test that runs `xclip` fail unless it's marked `x11`. Those tests (`tests/test_x11.py`) write to the clipboard, so they run only against a throwaway display:
+
+```bash
+sudo apt install xvfb
+Xvfb :99 &
+CLIPSTASH_TEST_DISPLAY=:99 python3 -m pytest
+```
+
+GitHub Actions runs the whole suite, including the X11 tests, on every push.
+
 ## Roadmap
 
 - [x] GTK popup picker opened with a keyboard shortcut
 - [x] Image support
+- [x] One-command install (`install.sh`, pipx)
+- [x] Test suite with CI
