@@ -1,11 +1,12 @@
 # clipstash
 
-A small clipboard history daemon for Linux. It runs in the background, saves everything you copy to a local SQLite database, and lets you list, search and re-copy past entries from the terminal.
+A small clipboard history daemon for Linux. It runs in the background, saves everything you copy to a local SQLite database, and lets you search and re-copy past entries from a popup window or the terminal.
 
 Built for GNOME on Wayland, where normal programs can't watch the clipboard directly. clipstash reads it through Xwayland using `xclip`.
 
 ## Features
 
+- Popup picker (GTK4) opened with a keyboard shortcut
 - Saves text you copy, polling twice a second
 - Copying the same text again moves it to the top instead of adding a duplicate
 - Skips entries that password managers mark as sensitive (e.g. KeePassXC)
@@ -18,6 +19,7 @@ Built for GNOME on Wayland, where normal programs can't watch the clipboard dire
 - Linux with X11, or Wayland with Xwayland (tested on GNOME)
 - Python 3.8+
 - `xclip`
+- For the picker: GTK 4 and libadwaita with Python bindings (preinstalled on Ubuntu GNOME; otherwise `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1`)
 
 ## Install
 
@@ -39,6 +41,26 @@ systemctl --user daemon-reload
 systemctl --user enable --now clipstash
 ```
 
+### Keyboard shortcut for the picker
+
+Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → add one with the command `/home/<you>/.local/bin/clipstash pick` (use the full path). On GNOME, Super+V opens the notification list by default, so either pick another key or remove it from that first:
+
+```bash
+gsettings set org.gnome.shell.keybindings toggle-message-tray "['<Super>m']"
+```
+
+## Picker
+
+| Key | Action |
+|---|---|
+| type | filter history |
+| ↑ / ↓, Page Up / Page Down | move selection |
+| Enter or click | copy entry and close |
+| Shift+Delete | remove entry from history |
+| Esc, click away, or the shortcut again | close |
+
+The picker copies the entry; press Ctrl+V to paste. (Wayland doesn't let apps type into other windows.)
+
 ## Usage
 
 ```bash
@@ -48,6 +70,7 @@ clipstash search QUERY    # search history (case-insensitive)
 clipstash copy ID         # put an entry back on the clipboard
 clipstash delete ID       # remove one entry
 clipstash clear           # wipe all history
+clipstash pick            # open the popup picker
 ```
 
 History is stored at `~/.local/share/clipstash/history.db`. Set `CLIPSTASH_DB` to use a different path.
@@ -58,6 +81,6 @@ History is stored **unencrypted**. Apart from entries flagged by password manage
 
 ## Roadmap
 
-- [ ] GTK popup picker opened with a keyboard shortcut
+- [x] GTK popup picker opened with a keyboard shortcut
 - [ ] Pinned entries
 - [ ] Image support

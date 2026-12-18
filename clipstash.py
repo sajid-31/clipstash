@@ -12,6 +12,7 @@ Usage:
     clipstash copy ID           put entry ID back on the clipboard
     clipstash delete ID         remove one entry
     clipstash clear             wipe all history
+    clipstash pick              open the GTK popup picker
 """
 
 import argparse
@@ -193,10 +194,14 @@ def main(argv=None):
     for name in ("copy", "delete"):
         sub.add_parser(name).add_argument("id", type=int)
     sub.add_parser("clear", help="delete all history")
+    sub.add_parser("pick", help="open the GTK popup picker")
     args = p.parse_args(argv)
 
     if args.cmd == "daemon":
         return run_daemon()
+    if args.cmd == "pick":
+        import picker  # imported here so the CLI works without GTK installed
+        return picker.run(sys.modules[__name__])
 
     db = connect()
     if args.cmd == "list":
