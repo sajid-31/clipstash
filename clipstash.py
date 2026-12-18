@@ -203,13 +203,20 @@ def connect(path=DB_PATH):
                kind      TEXT NOT NULL DEFAULT 'text'
            )"""
     )
-    # Migration: databases made before image support have no `kind` column.
+    # Migrations: add columns that older databases don't have yet.
     columns = {row[1] for row in db.execute("PRAGMA table_info(entries)")}
-    if "kind" not in columns:
-        db.execute("ALTER TABLE entries ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'")
+    for name, definition in MIGRATIONS:
+        if name not in columns:
+            db.execute(f"ALTER TABLE entries ADD COLUMN {name} {definition}")
     db.execute("CREATE INDEX IF NOT EXISTS idx_last_used ON entries(last_used)")
     db.commit()
     return db
+
+
+# (column, definition) added over time. Append new ones; never edit old ones.
+MIGRATIONS = [
+    ("kind", "TEXT NOT NULL DEFAULT 'text'"),    # image support
+]
 
 
 def png_size(data):
@@ -388,8 +395,9 @@ def main(argv=None):
     sp = sub.add_parser("search", help="search history")
     sp.add_argument("query")
     sp.add_argument("-n", type=int, default=20)
-    for name in ("copy", "delete"):
-        sub.add_parser(name).add_argument("id", type=int)
+    for name, text in (("copy", "put an entry back on the clipboard"),
+                       ("delete", "remove one entry")):
+        sub.add_parser(name, help=text).add_argument("id", type=int)
     sub.add_parser("clear", help="delete all history")
     sub.add_parser("pick", help="open the GTK popup picker")
     args = p.parse_args(argv)

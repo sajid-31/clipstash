@@ -54,9 +54,10 @@ gsettings set org.gnome.shell.keybindings toggle-message-tray "['<Super>m']"
 
 | Key | Action |
 |---|---|
-| type | filter history |
+| type | filter history (matches are highlighted) |
 | ↑ / ↓, Page Up / Page Down | move selection |
 | Enter or click | copy entry and close |
+| Alt+1 … Alt+9 | copy one of the first nine entries |
 | Shift+Delete | remove entry from history |
 | Esc, click away, or the shortcut again | close |
 
@@ -85,5 +86,4 @@ History is stored **unencrypted**. Apart from entries flagged by password manage
 ## Roadmap
 
 - [x] GTK popup picker opened with a keyboard shortcut
-- [ ] Pinned entries
 - [x] Image support
