@@ -2,17 +2,18 @@
 
 A small clipboard history daemon for Linux. It runs in the background, saves everything you copy to a local SQLite database, and lets you search and re-copy past entries from a popup window or the terminal.
 
-Built for GNOME on Wayland, where normal programs can't watch the clipboard directly. clipstash reads it through Xwayland using `xclip`.
+Built for GNOME on Wayland, where normal programs can't watch the clipboard directly. clipstash goes through Xwayland instead: the XFixes extension tells it when something is copied, and `xclip` reads the content.
 
 ## Features
 
 - Popup picker (GTK4) opened with a keyboard shortcut
-- Saves text you copy, polling twice a second
+- Saves text and images (PNG) you copy, e.g. screenshots and "Copy Image" in a browser
+- Event-driven: sleeps until something is copied (falls back to polling if XFixes is unavailable)
 - Copying the same text again moves it to the top instead of adding a duplicate
 - Skips entries that password managers mark as sensitive (e.g. KeePassXC)
-- Skips images and anything over 1 MB
+- Skips text over 1 MB and images over 25 MB
 - Keeps the 1000 most recent entries
-- Uses only the Python standard library, plus `xclip`
+- Daemon and CLI use only the Python standard library, plus `xclip`
 
 ## Requirements
 
@@ -73,14 +74,16 @@ clipstash clear           # wipe all history
 clipstash pick            # open the popup picker
 ```
 
-History is stored at `~/.local/share/clipstash/history.db`. Set `CLIPSTASH_DB` to use a different path.
+History is stored at `~/.local/share/clipstash/history.db`, with images and thumbnails in `images/` next to it. Set `CLIPSTASH_DB` to use a different path.
+
+Image entries show up in `list` and `search` as `[image] 1920×1080 · 245.0 KB`, so `clipstash search image` lists them all. Copying a *file* in a file manager puts its path on the clipboard, so that's saved as text.
 
 ## Privacy note
 
-History is stored **unencrypted**. Apart from entries flagged by password managers, anything you copy ends up in the database as readable text. Use `clipstash delete ID` or `clipstash clear` to remove things.
+History is stored **unencrypted**. Apart from entries flagged by password managers, anything you copy ends up on disk: text in the database, images as PNG files. Use `clipstash delete ID` or `clipstash clear` to remove things.
 
 ## Roadmap
 
 - [x] GTK popup picker opened with a keyboard shortcut
 - [ ] Pinned entries
-- [ ] Image support
+- [x] Image support

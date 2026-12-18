@@ -16,10 +16,12 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, Gtk, Pango  # noqa: E402
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 APP_ID = "dev.clipstash.Picker"
 LIMIT = 200  # rows shown at once; search covers the whole history
+THUMB_W, THUMB_H = 320, 160  # largest thumbnail on screen, in logical pixels
 
 
 def first_lines(text, n=2):
@@ -28,36 +30,97 @@ def first_lines(text, n=2):
     return "\n".join(lines[:n])
 
 
+def load_thumbnail(store, digest):
+    """A small texture for an image entry, made once and cached on disk.
+
+    Thumbnails are 2x the on-screen size so they stay sharp on HiDPI
+    screens. Returns None if the image file is missing or unreadable."""
+    thumb = store.thumb_path(digest)
+    try:
+        if not thumb.exists():
+            src = store.image_path(digest)
+            if not src.exists():
+                return None
+            _fmt, w, h = GdkPixbuf.Pixbuf.get_file_info(str(src))
+            scale = min(1.0, 2 * THUMB_W / w, 2 * THUMB_H / h)  # never upscale
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                str(src), max(1, round(w * scale)), max(1, round(h * scale)), False)
+            pixbuf.savev(str(thumb), "png", [], [])
+        return Gdk.Texture.new_from_filename(str(thumb))
+    except GLib.Error:
+        return None
+
+
+def caption(text):
+    label = Gtk.Label(label=text, xalign=0)
+    label.add_css_class("caption")
+    label.add_css_class("dim-label")
+    return label
+
+
 class EntryRow(Gtk.ListBoxRow):
-    """One history entry: a two-line preview plus a small details line."""
+    """One history entry: a preview (text or thumbnail) plus a details line."""
 
-    def __init__(self, store, entry_id, content, ts):
+    def __init__(self, store, row, thumbnails):
         super().__init__()
-        self.entry_id = entry_id
-        self.content = content
-
-        title = Gtk.Label(
-            label=first_lines(content),
-            xalign=0,
-            wrap=True,
-            wrap_mode=Pango.WrapMode.WORD_CHAR,
-            lines=2,
-            ellipsize=Pango.EllipsizeMode.END,
-            max_width_chars=70,
-        )
-        n_lines = content.count("\n") + 1
-        details = f"{store.ago(ts)} ago · {len(content)} chars"
-        if n_lines > 1:
-            details += f" · {n_lines} lines"
-        meta = Gtk.Label(label=details, xalign=0)
-        meta.add_css_class("caption")
-        meta.add_css_class("dim-label")
+        self.entry_id, self.kind, self.content, digest, ts = row
+        when = f"{store.ago(ts)} ago"
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3,
                       margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
-        box.append(title)
-        box.append(meta)
+        if self.kind == "image":
+            box.append(self.image_preview(store, digest, thumbnails))
+            # content is the stored label, e.g. "[image] 1920×1080 · 245.0 KB"
+            box.append(caption(f"{self.content.removeprefix('[image] ')} · {when}"))
+        else:
+            box.append(Gtk.Label(
+                label=first_lines(self.content),
+                xalign=0,
+                wrap=True,
+                wrap_mode=Pango.WrapMode.WORD_CHAR,
+                lines=2,
+                ellipsize=Pango.EllipsizeMode.END,
+                max_width_chars=70,
+            ))
+            n_lines = self.content.count("\n") + 1
+            details = f"{when} · {len(self.content)} chars"
+            if n_lines > 1:
+                details += f" · {n_lines} lines"
+            box.append(caption(details))
         self.set_child(box)
+
+    @staticmethod
+    def image_preview(store, digest, thumbnails):
+        # thumbnails is the window's cache, so typing in the search box
+        # doesn't reload every image from disk.
+        if digest not in thumbnails:
+            thumbnails[digest] = load_thumbnail(store, digest)
+        texture = thumbnails[digest]
+        if texture is None:
+            return Gtk.Image(icon_name="image-missing-symbolic", pixel_size=48,
+                             halign=Gtk.Align.START)
+
+        return Thumbnail(texture)
+
+
+class Thumbnail(Gtk.Picture):
+    """A picture with a fixed on-screen size: fits THUMB_W x THUMB_H,
+    keeps its aspect ratio, and never shows a small image larger than it is."""
+
+    def __init__(self, texture):
+        super().__init__(paintable=texture, content_fit=Gtk.ContentFit.CONTAIN,
+                         halign=Gtk.Align.START)
+        self.add_css_class("card")  # rounded corners + subtle border
+        tw, th = texture.get_width(), texture.get_height()
+        scale = min(THUMB_W / tw, THUMB_H / th, 1.0)
+        self.size = (max(1, round(tw * scale)), max(1, round(th * scale)))
+
+    def do_measure(self, orientation, for_size):
+        # GTK asks each widget "how big do you want to be?" through measure().
+        # Answer with our fixed size for both minimum and natural, so the
+        # layout can't squash it or stretch it.
+        n = self.size[0] if orientation == Gtk.Orientation.HORIZONTAL else self.size[1]
+        return n, n, -1, -1
 
 
 class PickerWindow(Adw.ApplicationWindow):
@@ -67,6 +130,7 @@ class PickerWindow(Adw.ApplicationWindow):
         self.store = store
         self.db = store.connect()
         self._was_active = False
+        self.thumbnails = {}  # hash -> texture, for this window's lifetime
 
         # Search box in the header bar. key-capture means typing anywhere
         # in the window goes into the search box.
@@ -111,8 +175,8 @@ class PickerWindow(Adw.ApplicationWindow):
         query = self.search.get_text().strip() or None
         rows = self.store.recent(self.db, LIMIT, query)
         self.listbox.remove_all()
-        for entry_id, content, ts in rows:
-            self.listbox.append(EntryRow(self.store, entry_id, content, ts))
+        for row in rows:
+            self.listbox.append(EntryRow(self.store, row, self.thumbnails))
 
         if rows:
             self.stack.set_visible_child_name("list")
@@ -124,8 +188,7 @@ class PickerWindow(Adw.ApplicationWindow):
             self.stack.set_visible_child_name("empty")
 
     def pick(self, row):
-        self.store.write_clipboard(row.content)
-        self.store.save(self.db, row.content)  # bump to top
+        self.store.copy_entry(self.db, row.entry_id)  # copies and bumps to top
         self.close()
 
     def delete_selected(self):
@@ -133,8 +196,7 @@ class PickerWindow(Adw.ApplicationWindow):
         if row is None:
             return
         index = row.get_index()
-        self.db.execute("DELETE FROM entries WHERE id = ?", (row.entry_id,))
-        self.db.commit()
+        self.store.remove(self.db, [row.entry_id])  # also deletes image files
         self.refresh()
         self.select(index)  # keep the selection near where it was
 
