@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # System Python + apt packages: PyGObject (GTK) comes from apt, not pip.
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xclip xvfb python3-pytest python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+
+      # A throwaway X display, so the picker tests have a display and the
+      # x11 tests can safely write to its clipboard.
+      - name: Run tests
+        env:
+          DISPLAY: ":99"
+          CLIPSTASH_TEST_DISPLAY: ":99"
+          GSK_RENDERER: cairo  # no GPU on CI machines
+        run: |
+          Xvfb :99 -screen 0 1280x1024x24 &
+          sleep 2
+          /usr/bin/python3 -m pytest -v -rs
